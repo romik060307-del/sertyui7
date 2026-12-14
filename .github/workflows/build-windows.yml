@@ -23,11 +23,34 @@ jobs:
       - name: Install build tool
         run: python -m pip install --upgrade pip pyinstaller
 
+      # Find main.py whether the repository contains the project files
+      # at its root or inside an extracted DroidBenchLite/ folder.
+      - name: Locate application source
+        id: source
+        shell: pwsh
+        run: |
+          $main = Get-ChildItem -Path $env:GITHUB_WORKSPACE -Filter main.py -Recurse -File |
+            Where-Object { $_.FullName -notmatch '\\(\.git|\.venv|venv|build|dist)\\' } |
+            Select-Object -First 1
+          if (-not $main) {
+            throw "main.py tidak ditemukan. Upload main.py dan folder .github ke repository."
+          }
+          "main_file=$($main.FullName)" >> $env:GITHUB_OUTPUT
+          Write-Host "Source ditemukan: $($main.FullName)"
+
       - name: Check Python source
-        run: python -m py_compile main.py
+        shell: pwsh
+        run: python -m py_compile "${{ steps.source.outputs.main_file }}"
 
       - name: Build Windows application
-        run: pyinstaller --noconfirm --clean --onefile --windowed --name DroidBenchLite main.py
+        shell: pwsh
+        run: |
+          pyinstaller --noconfirm --clean --onefile --windowed `
+            --name DroidBenchLite `
+            --distpath "$env:GITHUB_WORKSPACE\dist" `
+            --workpath "$env:RUNNER_TEMP\droidbench-build" `
+            --specpath "$env:RUNNER_TEMP\droidbench-spec" `
+            "${{ steps.source.outputs.main_file }}"
 
       - name: Upload EXE artifact
         uses: actions/upload-artifact@v4
